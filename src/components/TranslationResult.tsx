@@ -10,6 +10,7 @@ interface TranslationResultProps {
   transcribeModel: string;
   translateModel: string;
   responseFormat: string;
+  targetLang: string;
 }
 
 const downloadText = (text: string, filename: string) => {
@@ -39,6 +40,7 @@ const SubtitleTools: React.FC<{ content: string; format: SubtitleFormat; filenam
         </span>
       )}
       <button
+        type="button"
         onClick={() => downloadText(content, filename)}
         className="underline text-indigo-600 hover:text-indigo-800 cursor-pointer"
       >
@@ -56,25 +58,26 @@ export const TranslationResult: React.FC<TranslationResultProps> = ({
   transcribeModel,
   translateModel,
   responseFormat,
+  targetLang,
 }) => {
   const subtitleFormat =
     responseFormat === 'srt' || responseFormat === 'vtt' ? (responseFormat as SubtitleFormat) : null;
 
   return (
-    <div className="w-full space-y-6 grid grid-cols-2 gap-6">
+    <div className="w-full grid grid-cols-1 md:grid-cols-2 gap-6">
       {/* Transcription Section */}
       <div className="bg-white shadow overflow-hidden sm:rounded-lg border border-gray-100">
         <div className="px-4 py-5 sm:px-6 bg-gray-50 border-b border-gray-200">
-          <h3 className="text-lg leading-6 font-medium text-gray-900 flex items-center gap-2">
+          <h2 className="text-lg leading-6 font-medium text-gray-900 flex items-center gap-2">
             <span>Audio Transcription</span>
             {isTranscribing && (
-              <svg className="animate-spin h-4 w-4 text-indigo-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+              <svg aria-hidden="true" className="animate-spin h-4 w-4 text-indigo-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
               </svg>
             )}
-          </h3>
-          <p className="mt-1 max-w-2xl text-sm text-gray-500">Transcribed via "{transcribeModel}" model.</p>
+          </h2>
+          <p className="mt-1 max-w-2xl text-sm text-gray-600">Transcribed via "{transcribeModel}" model.</p>
           {subtitleFormat && transcription && !isTranscribing && (
             <SubtitleTools
               content={transcription}
@@ -83,14 +86,14 @@ export const TranslationResult: React.FC<TranslationResultProps> = ({
             />
           )}
         </div>
-        <div className="px-4 py-5 sm:p-6 text-gray-800 whitespace-pre-wrap min-h-[100px]">
+        <div className="px-4 py-5 sm:p-6 text-gray-800 whitespace-pre-wrap min-h-[100px]" aria-busy={isTranscribing}>
           {isTranscribing ? (
-            <div className="flex justify-center items-center h-full text-gray-400 italic">Processing audio...</div>
+            <div className="flex justify-center items-center h-full text-gray-600 italic">Processing audio...</div>
           ) : (
             transcription
           )}
           {!transcription && !isTranscribing && !translation && !isTranslating && (
-            <div className="flex justify-center items-center h-full text-gray-400 italic">No transcription yet</div>
+            <div className="flex justify-center items-center h-full text-gray-600 italic">No transcription yet</div>
           )}
         </div>
       </div>
@@ -98,16 +101,16 @@ export const TranslationResult: React.FC<TranslationResultProps> = ({
       {/* Translation Section */}
       <div className="bg-white shadow overflow-hidden sm:rounded-lg border border-gray-100">
         <div className="px-4 py-5 sm:px-6 bg-indigo-50 border-b border-indigo-100">
-          <h3 className="text-lg leading-6 font-medium text-indigo-900 flex items-center gap-2">
+          <h2 className="text-lg leading-6 font-medium text-indigo-900 flex items-center gap-2">
             <span>Translated Text</span>
             {isTranslating && (
-              <svg className="animate-spin h-4 w-4 text-indigo-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+              <svg aria-hidden="true" className="animate-spin h-4 w-4 text-indigo-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
               </svg>
             )}
-          </h3>
-          <p className="mt-1 max-w-2xl text-sm text-indigo-500">Target language text result via "{translateModel}" model.</p>
+          </h2>
+          <p className="mt-1 max-w-2xl text-sm text-indigo-800">Target language text result via "{translateModel}" model.</p>
           {subtitleFormat && translation && !isTranslating && (
             <SubtitleTools
               content={translation}
@@ -116,16 +119,16 @@ export const TranslationResult: React.FC<TranslationResultProps> = ({
             />
           )}
         </div>
-        <div className="px-4 py-5 sm:p-6 text-gray-800 whitespace-pre-wrap min-h-[100px]">
+        <div className="px-4 py-5 sm:p-6 text-gray-800 whitespace-pre-wrap min-h-[100px]" aria-busy={isTranslating} lang={translation ? targetLang : undefined}>
           {isTranslating ? (
-            <div className="flex justify-center items-center h-full text-gray-400 italic">Translating...</div>
+            <div className="flex justify-center items-center h-full text-gray-600 italic">Translating...</div>
           ) : transcription && !translation ? (
-            <div className="flex justify-center items-center h-full text-gray-400 italic">Waiting...</div>
+            <div className="flex justify-center items-center h-full text-gray-600 italic">Waiting...</div>
           ) : (
             translation
           )}
           {!translation && !isTranslating && !transcription && !isTranscribing && (
-            <div className="flex justify-center items-center h-full text-gray-400 italic">No translation yet</div>
+            <div className="flex justify-center items-center h-full text-gray-600 italic">No translation yet</div>
           )}
         </div>
       </div>

@@ -15,7 +15,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "format": "prettier --write \"**/*.{js,jsx,ts,tsx,json,md,css}\"",
-    "test": "node --test src/services/*.test.ts"
+    "test": "node --test src/services/*.test.ts",
+    "test:live": "node --env-file-if-exists=.env.development --env-file-if-exists=.env.local --test scripts/soniox-live.test.mjs"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.4",

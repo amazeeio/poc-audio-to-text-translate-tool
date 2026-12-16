@@ -9,7 +9,7 @@ interface Props {
 }
 
 const inputClass =
-  'mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-md text-gray-900 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500';
+  'mt-1 block w-full px-3 py-2 text-sm border border-gray-500 rounded-md text-gray-900 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500';
 
 const Field: React.FC<{ id: string; label: string; hint: string; children: React.ReactNode }> = ({ id, label, hint, children }) => (
   <div className="flex flex-col">
@@ -17,7 +17,7 @@ const Field: React.FC<{ id: string; label: string; hint: string; children: React
       {label}
     </label>
     {children}
-    <p className="mt-1 text-xs text-gray-500">{hint}</p>
+    <p className="mt-1 text-xs text-gray-600">{hint}</p>
   </div>
 );
 
@@ -26,7 +26,7 @@ const Toggle: React.FC<{ id: string; label: string; checked: boolean; onChange: 
     <input
       id={id}
       type="checkbox"
-      className="h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500"
+      className="h-4 w-4 text-indigo-600 border-gray-500 rounded focus:ring-indigo-500"
       checked={checked}
       onChange={(e) => onChange(e.target.checked)}
     />

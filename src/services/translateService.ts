@@ -45,11 +45,6 @@ export const translateText = async (
     return translateTextWithOllama(text, targetLanguage, 'chat', responseFormat);
   }
 
-  const apiKey = import.meta.env.VITE_LITELLM_API_KEY;
-  if (!apiKey) {
-    throw new Error('VITE_LITELLM_API_KEY is not defined in environment variables.');
-  }
-
   let systemPrompt = `You are a professional translator. Translate the text provided by the user into ${targetLanguage}. Provide only the translation without any additional commentary.`;
 
   if (responseFormat === 'srt' || responseFormat === 'vtt') {
@@ -86,7 +81,6 @@ export const translateText = async (
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Authorization': `Bearer ${apiKey}`
     },
     body: JSON.stringify(body),
   });

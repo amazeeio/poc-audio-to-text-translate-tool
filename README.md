@@ -14,11 +14,11 @@ To connect this application to the LiteLLM endpoint, you must provide the necess
 2. Add your LLM URL and API Key to the file. For example:
 
 ```env
-VITE_LITELLM_API_URL="<your-litellm-endpoint-url>"
-VITE_LITELLM_API_KEY="<your-litellm-api-key>"
+LITELLM_API_URL="<your-litellm-endpoint-url>"
+LITELLM_API_KEY="<your-litellm-api-key>"
 ```
 
-*Note: Environment variables prefixed with `VITE_` will become available to the client-side code.*
+The key is only read by the Vite dev/preview proxy (`vite.config.ts`), which adds the `Authorization` header to `/v1/*` requests and websocket upgrades. It is never shipped to the browser. The old `VITE_LITELLM_API_*` names still work. The proxy rejects requests from other origins so other sites can't spend your key through it. It listens on localhost only: don't expose it with `--host` on a shared network.
 
 ## Local Development
 
@@ -34,7 +34,12 @@ VITE_LITELLM_API_KEY="<your-litellm-api-key>"
    pnpm dev
    ```
 
-3. Open the application in your browser at `http://localhost:8000`. Requests to `/v1/*` are proxied to `VITE_LITELLM_API_URL` (see `vite.config.ts`).
+3. Open the application in your browser at `http://localhost:8000`. Requests to `/v1/*` are proxied to `LITELLM_API_URL` (see `vite.config.ts`).
+
+## Tests
+
+- `pnpm test`: unit tests (no network).
+- `pnpm test:live`: checks against the real gateway that `stt-async-v5/v6` return speaker and language tags, and that `stt-rt-v5/v6` realtime deltas and segments carry `speaker`/`language`. Needs the env file, `ffmpeg`, and an English sample (`LIVE_AUDIO`, default `english-preview.mp3`).
 
 ## Using Soniox through LiteLLM in your own tool
 
@@ -42,7 +47,7 @@ You don't need this PoC to use Soniox. LiteLLM exposes it on the standard OpenAI
 
 ### How a request works
 
-- Use a model whose name starts with `stt-`, e.g. `stt-async-v5`.
+- Use an async model, e.g. `stt-async-v6` (or `stt-async-v5`). Realtime models (`stt-rt-*`) are rejected on this endpoint by Soniox; use `/v1/realtime` for them (see below).
 - Send `multipart/form-data` with `file`, `model`, and optionally `response_format` (`json`, `text`, `verbose_json`, `srt`, `vtt`) and `language`. LiteLLM turns `language` into a Soniox language hint.
 - Send Soniox-specific options as extra form fields. Fields that hold an object, such as `context` and `translation`, are sent as JSON strings.
 - The call is **synchronous**. LiteLLM uploads the file to Soniox, polls until the transcription is done, returns the result, and then deletes the file from Soniox. The HTTP request stays open for the whole job, so set a generous client timeout.
@@ -90,7 +95,7 @@ curl -X POST "$LITELLM_URL/v1/audio/transcriptions" \
   -H "Authorization: Bearer $LITELLM_API_KEY" \
   --max-time 3600 \
   -F "file=@meeting.mp3" \
-  -F "model=stt-async-v5" \
+  -F "model=stt-async-v6" \
   -F "response_format=json" \
   -F "language_hints[]=en" \
   -F "language_hints[]=de" \
@@ -109,6 +114,21 @@ Speaker 1:
 ```
 
 To split original text from translation, parse those tags. Lines that start with `[Translation] [xx]` hold translated text, and lines that start with `[xx]` hold the original speech. `srt`/`vtt` output only includes the original-language text, because Soniox does not timestamp translated tokens.
+
+### Realtime (`stt-rt-v6`, `stt-rt-v5`)
+
+LiteLLM exposes Soniox realtime on the OpenAI realtime websocket, `wss://<litellm>/v1/realtime?model=stt-rt-v6`. Pick a realtime model in the PoC to stream the selected file (at real-time pace) or the microphone.
+
+- Authenticate with `Authorization: Bearer <key>`. Browsers can't set headers on a websocket, so use the subprotocols `["realtime", "openai-insecure-api-key.<key>"]` (only from trusted clients), or a server-side proxy like this PoC's.
+- Send `transcription_session.update` with `input_audio_format: "pcm16"` (mono, 24 kHz by default), an optional `input_audio_transcription.language` hint and `turn_detection: {"type":"server_vad"}`. Then send `input_audio_buffer.append` events with base64 PCM16, and `input_audio_buffer.commit` to finalize.
+- **Diarization, language identification, `context` and `translation` are set on the deployment** (`litellm_params` of the `stt-rt-*` model), not per session. On amazee.ai they're turned on.
+- Each `conversation.item.input_audio_transcription.delta` carries `speaker` and `language`. Each `...completed` event carries `segments`, one per speaker/language run:
+
+```json
+{"type":"conversation.item.input_audio_transcription.completed","transcript":"Hello, this is Jana.",
+ "segments":[{"speaker":"1","language":"en","text":"Hello, this is Jana."}],
+ "usage":{"type":"duration","seconds":3.36}}
+```
 
 ### Transcribing into multiple languages
 
@@ -156,7 +176,7 @@ def transcribe(path, retries=3):
                     headers={"Authorization": f"Bearer {KEY}"},
                     files={"file": f},
                     data={
-                        "model": "stt-async-v5",
+                        "model": "stt-async-v6",
                         "response_format": "json",
                         "language_hints[]": ["en", "de"],
                         "enable_language_identification": "true",
