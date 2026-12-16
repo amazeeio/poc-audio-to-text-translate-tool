@@ -60,3 +60,8 @@ test('polling settings are sent for the LiteLLM handler', () => {
     ['soniox_max_polling_attempts', '600'],
   ]);
 });
+
+test('shellQuote keeps user values inside one curl argument', async () => {
+  const { shellQuote } = await import('./shell.ts');
+  assert.equal(shellQuote(`context={"text":"it's $(rm -rf ~)"}`), `'context={"text":"it'\\''s $(rm -rf ~)"}'`);
+});

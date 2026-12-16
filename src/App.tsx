@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 
 import { FileUpload } from './components/FileUpload';
 import { LanguageSelector } from './components/LanguageSelector';
@@ -6,7 +6,10 @@ import { TranslationResult } from './components/TranslationResult';
 import { transcribeAudio } from './services/llmService';
 import { translateText } from './services/translateService';
 import { SonioxOptionsPanel } from './components/SonioxOptionsPanel';
+import { RealtimeTranscriber } from './components/RealtimeTranscriber';
 import { buildSonioxFormFields, defaultSonioxOptions, isSonioxModel, SonioxOptions } from './services/soniox';
+import { isRealtimeModel } from './services/realtime';
+import { shellQuote } from './services/shell';
 
 const languageOptions = [
   { code: 'ar', name: 'Arabic (العربية)' },
@@ -31,6 +34,7 @@ const IndexPage = () => {
   const [timestampGranularity, setTimestampGranularity] = useState<('segment' | 'word')[]>(['segment']);
   const [sonioxOptions, setSonioxOptions] = useState<SonioxOptions>(defaultSonioxOptions);
   const isSoniox = isSonioxModel(transcribeModel);
+  const isRealtime = isRealtimeModel(transcribeModel);
   // Soniox has its own diarization flag, so the generic `diarize` field is not sent to it.
   const sendDiarize = diarize && !isSoniox;
   const sonioxFields = isSoniox ? buildSonioxFormFields(sonioxOptions, sourceLang, targetLang) : [];
@@ -60,11 +64,10 @@ const IndexPage = () => {
 
     // Construct a representation of the curl request for transparency.
     // Mirrors llmService.ts: optional params only included when they apply.
-    const apiBase = import.meta.env.VITE_LITELLM_API_URL || 'https://llm.us104.amazee.ai';
     const curlCommand = [
-      `curl -X POST "${apiBase}/v1/audio/transcriptions"`,
-      `-H "Authorization: Bearer [VITE_LITELLM_API_KEY]"`,
-      `-F "file=@${file.name}"`,
+      `curl -X POST "$LITELLM_API_URL/v1/audio/transcriptions"`,
+      `-H "Authorization: Bearer $LITELLM_API_KEY"`,
+      `-F ${shellQuote(`file=@${file.name}`)}`,
       `-F "model=${transcribeModel}"`,
       ...(sendDiarize ? [`-F "diarize=true"`] : []),
       ...(responseFormat === 'verbose_json'
@@ -72,7 +75,7 @@ const IndexPage = () => {
         : []),
       `-F "response_format=${responseFormat}"`,
       ...(sourceLang ? [`-F "language=${sourceLang}"`] : []),
-      ...sonioxFields.map(([name, value]) => `-F '${name}=${value}'`),
+      ...sonioxFields.map(([name, value]) => `-F ${shellQuote(`${name}=${value}`)}`),
     ].join(' \\\n  ');
     
     setLastCurlRequest(curlCommand);
@@ -89,9 +92,9 @@ const IndexPage = () => {
       setIsTranslating(true);
       
       // Construct a representation of the curl request for translation
-      const translateCurl = `curl -X POST "${apiBase}/v1/chat/completions" \\
+      const translateCurl = `curl -X POST "$LITELLM_API_URL/v1/chat/completions" \\
   -H "Content-Type: application/json" \\
-  -H "Authorization: Bearer [VITE_LITELLM_API_KEY]" \\
+  -H "Authorization: Bearer $LITELLM_API_KEY" \\
   -d '{
     "model": "${chatModel}",
     "messages": [
@@ -121,20 +124,23 @@ const IndexPage = () => {
           <h1 className="text-4xl font-extrabold text-gray-900 tracking-tight sm:text-5xl !mb-2">
             Audio to Text Translation Tool
           </h1>
-          <p className="mt-2 text-xl text-gray-500">
+          <p className="mt-2 text-xl text-gray-600">
             Upload audio files, transcribe them with an LLM, and translate to your target language.
           </p>
         </div>
 
         {lastCurlRequest && (
-          <div className="mb-6 w-full animate-in fade-in slide-in-from-top-2 duration-200">
+          <div className="mb-6 w-full">
             <div className="flex items-center justify-between mb-2">
               <button
+                type="button"
                 onClick={() => setIsCurlExpanded(!isCurlExpanded)}
-                className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1.5 hover:text-gray-700 transition-colors focus:outline-none cursor-pointer"
-                title={isCurlExpanded ? "Collapse" : "Expand"}
+                aria-expanded={isCurlExpanded}
+                aria-controls="curl-panel"
+                className="text-xs font-bold text-gray-600 uppercase tracking-wider flex items-center gap-1.5 hover:text-gray-800 transition-colors cursor-pointer"
               >
                 <svg
+                  aria-hidden="true"
                   className={`h-3 w-3 transform transition-transform duration-200 ${
                     isCurlExpanded ? 'rotate-90' : ''
                   }`}
@@ -144,30 +150,20 @@ const IndexPage = () => {
                 >
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                 </svg>
-                <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg aria-hidden="true" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                 </svg>
                 Last Request (cURL)
               </button>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setIsCurlExpanded(!isCurlExpanded)}
-                  className="text-xs text-gray-400 hover:text-gray-600 cursor-pointer"
-                >
-                  {isCurlExpanded ? 'Hide' : 'Show'}
-                </button>
-                <span className="text-gray-300 text-xs">|</span>
-                <button 
-                  onClick={() => setLastCurlRequest('')}
-                  className="text-xs text-gray-400 hover:text-gray-600 underline cursor-pointer"
-                >
-                  Clear
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setLastCurlRequest('')}
+                className="text-xs text-gray-600 hover:text-gray-800 underline cursor-pointer"
+              >
+                Clear
+              </button>
             </div>
-            <div className={`transition-all duration-200 overflow-hidden ${
-              isCurlExpanded ? 'max-h-[1000px] opacity-100 mt-1' : 'max-h-0 opacity-0'
-            }`}>
+            <div id="curl-panel" hidden={!isCurlExpanded} className="mt-1">
               <div className="bg-gray-900 rounded-lg p-4 shadow-inner overflow-x-auto border border-gray-700">
                 <pre className="text-[11px] font-mono text-green-400 leading-relaxed whitespace-pre">
                   {lastCurlRequest}
@@ -178,15 +174,15 @@ const IndexPage = () => {
         )}
 
         {error && (
-          <div className="mb-8 bg-red-50 border-l-4 border-red-400 p-4 rounded-md shadow-sm w-full animate-in fade-in slide-in-from-top-4 duration-300">
+          <div role="alert" className="mb-8 bg-red-50 border-l-4 border-red-500 p-4 rounded-md shadow-sm w-full">
             <div className="flex">
               <div className="flex-shrink-0">
-                <svg className="h-5 w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
+                <svg aria-hidden="true" className="h-5 w-5 text-red-500" viewBox="0 0 20 20" fill="currentColor">
                   <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
                 </svg>
               </div>
               <div className="ml-3">
-                <h3 className="text-sm font-bold text-red-800">Processing Error</h3>
+                <h2 className="text-sm font-bold text-red-800">Processing Error</h2>
                 <div className="mt-1 text-sm text-red-700 break-words">
                   {error}
                 </div>
@@ -194,11 +190,12 @@ const IndexPage = () => {
               <div className="ml-auto pl-3">
                 <div className="-mx-1.5 -my-1.5">
                   <button
+                    type="button"
                     onClick={() => setError('')}
-                    className="inline-flex bg-red-50 rounded-md p-1.5 text-red-500 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-red-50 focus:ring-red-600"
+                    className="inline-flex bg-red-50 rounded-md p-1.5 text-red-700 hover:bg-red-100 cursor-pointer"
                   >
                     <span className="sr-only">Dismiss</span>
-                    <svg className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                    <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
                       <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
                     </svg>
                   </button>
@@ -239,12 +236,19 @@ const IndexPage = () => {
                 </label>
                 <select
                   id="transcribe-model"
-                  className="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md border text-gray-900"
+                  className="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-500 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md border text-gray-900"
                   value={transcribeModel}
                   onChange={(e) => setTranscribeModel(e.target.value)}
                 >
                   <option value="gpt-4o-transcribe">gpt-4o-transcribe (OpenAI)</option>
-                  <option value="stt-async-v5">stt-async-v5 (Soniox)</option>
+                  <optgroup label="Soniox async">
+                    <option value="stt-async-v6">stt-async-v6 (Soniox)</option>
+                    <option value="stt-async-v5">stt-async-v5 (Soniox)</option>
+                  </optgroup>
+                  <optgroup label="Soniox realtime">
+                    <option value="stt-rt-v6">stt-rt-v6 (Soniox, streaming)</option>
+                    <option value="stt-rt-v5">stt-rt-v5 (Soniox, streaming)</option>
+                  </optgroup>
                   <option value="voxtral-mini-2602">voxtral-mini-2602 (Mistral AI)</option>
                   <option disabled value="voxtral-small">voxtral-small (Mistral AI) [Not Available]</option>
                 </select>
@@ -256,22 +260,22 @@ const IndexPage = () => {
                 </label>
                 <select
                   id="chat-model"
-                  className="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md border text-gray-900"
+                  className="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-500 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md border text-gray-900"
                   value={chatModel}
                   onChange={(e) => setChatModel(e.target.value)}
                 >
                   <option value="chat">chat</option>
-                  <option value="claude-sonnet-4-6">claude-sonnet-4-6</option>
+                  <option value="claude-5-sonnet">claude-5-sonnet</option>
                 </select>
               </div>
 
-              <div className="flex flex-col">
+              {!isRealtime && <div className="flex flex-col">
                 <label htmlFor="response-format" className="block text-sm font-medium text-gray-700 mb-1">
                   Response Format
                 </label>
                 <select
                   id="response-format"
-                  className="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md border text-gray-900"
+                  className="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-500 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md border text-gray-900"
                   value={responseFormat}
                   onChange={(e) => setResponseFormat(e.target.value)}
                 >
@@ -287,7 +291,7 @@ const IndexPage = () => {
                     style={{ marginTop: '1.5rem' }}
                   >
                     <span className="font-bold flex items-center gap-1 mb-1">
-                      <svg className="h-3.5 w-3.5 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <svg aria-hidden="true" className="h-3.5 w-3.5 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                       </svg>
                       Compatibility Note
@@ -295,17 +299,17 @@ const IndexPage = () => {
                     The "{responseFormat}" format may not be fully supported by <strong>{transcribeModel}</strong>. If transcription fails or returns unexpected results, please try "json" or "text" instead.
                   </p>
                 )}
-              </div>
+              </div>}
             </div>
 
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 pt-2 border-t border-gray-100 mt-2">
+            {!isRealtime && <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 pt-2 border-t border-gray-100 mt-2">
               <div className="flex items-center h-10 mt-4">
                 <div className="flex items-center h-5">
                   <input
                     id="diarize"
                     name="diarize"
                     type="checkbox"
-                    className="focus:ring-indigo-500 h-4 w-4 text-indigo-600 border-gray-300 rounded cursor-pointer"
+                    className="focus:ring-indigo-500 h-4 w-4 text-indigo-600 border-gray-500 rounded cursor-pointer"
                     checked={diarize}
                     onChange={(e) => setDiarize(e.target.checked)}
                   />
@@ -314,7 +318,7 @@ const IndexPage = () => {
                   <label htmlFor="diarize" className="font-medium text-gray-700 cursor-pointer">
                     Speaker Diarization
                   </label>
-                  <p className="text-gray-500 text-xs">Identify different speakers</p>
+                  <p className="text-gray-600 text-xs">Identify different speakers</p>
                 </div>
               </div>
 
@@ -327,8 +331,9 @@ const IndexPage = () => {
                   className={`mt-1 block w-full pl-3 pr-10 py-2 text-base focus:outline-none sm:text-sm rounded-md border ${
                     diarize && timestampGranularity.includes('word')
                       ? 'border-amber-500 ring-1 ring-amber-500'
-                      : 'border-gray-300 focus:ring-indigo-500 focus:border-indigo-500'
+                      : 'border-gray-500 focus:ring-indigo-500 focus:border-indigo-500'
                   } text-gray-900`}
+                  aria-describedby={diarize && timestampGranularity.includes('word') ? 'granularity-note' : undefined}
                   value={timestampGranularity.length === 2 ? 'both' : timestampGranularity[0]}
                   onChange={(e) => {
                     const val = e.target.value;
@@ -341,14 +346,14 @@ const IndexPage = () => {
                   <option value="both">Both (Segment & Word)</option>
                 </select>
                 {diarize && timestampGranularity.includes('word') && (
-                  <p className="mt-4 text-xs text-amber-900 bg-amber-100 p-3 rounded-md border border-amber-200 shadow-sm leading-relaxed" style={{ marginTop: '1.5rem' }}>
+                  <p id="granularity-note" className="mt-4 text-xs text-amber-900 bg-amber-100 p-3 rounded-md border border-amber-200 shadow-sm leading-relaxed" style={{ marginTop: '1.5rem' }}>
                     <strong>Note:</strong> When <b>Speaker Diarization</b> is enabled, the model requires <b>Segment level</b> granularity. Please switch to "Segment level" to avoid errors.
                   </p>
                 )}
               </div>
-            </div>
+            </div>}
 
-            {isSoniox && (
+            {isSoniox && !isRealtime && (
               <SonioxOptionsPanel
                 options={sonioxOptions}
                 onChange={setSonioxOptions}
@@ -357,33 +362,39 @@ const IndexPage = () => {
               />
             )}
 
-            <div className="pt-4">
+            {!isRealtime && <div className="pt-4">
               <button
+                type="button"
                 onClick={handleProcess}
                 disabled={isTranscribing || isTranslating}
                 className={`w-full flex justify-center py-3 px-4 border border-transparent rounded-md shadow-sm text-base font-medium text-white transition-all duration-200 ${
                   isTranscribing || isTranslating
                     ? 'bg-indigo-400 cursor-not-allowed'
-                    : 'bg-indigo-600 hover:bg-indigo-700 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transform hover:-translate-y-0.5'
+                    : 'bg-indigo-600 hover:bg-indigo-700 hover:shadow-lg cursor-pointer'
                 }`}
               >
                 {isTranscribing || isTranslating ? 'Processing...' : 'Process Audio'}
               </button>
-            </div>
+            </div>}
           </div>
           </div>
 
           {/* Right Column: Results */}
           <div className="w-full lg:w-2/3 flex flex-col gap-6">
-            <TranslationResult
-              transcription={transcription}
-              translation={translation}
-              isTranscribing={isTranscribing}
-              isTranslating={isTranslating}
-              transcribeModel={transcribeModel}
-              translateModel={chatModel}
-              responseFormat={responseFormat}
-            />
+            {isRealtime ? (
+              <RealtimeTranscriber model={transcribeModel} file={file} language={sourceLang} />
+            ) : (
+              <TranslationResult
+                transcription={transcription}
+                translation={translation}
+                isTranscribing={isTranscribing}
+                isTranslating={isTranslating}
+                transcribeModel={transcribeModel}
+                translateModel={chatModel}
+                responseFormat={responseFormat}
+                targetLang={targetLang}
+              />
+            )}
           </div>
         </div>
       </div>

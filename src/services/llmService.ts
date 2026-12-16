@@ -14,11 +14,6 @@ export const transcribeAudio = async (
     return transcribeAudioWithOllama(file, 'karanchopda333/whisper');
   }
 
-  const apiKey = import.meta.env.VITE_LITELLM_API_KEY;
-  if (!apiKey) {
-    throw new Error('VITE_LITELLM_API_KEY is not defined in environment variables.');
-  }
-
   const formData = new FormData();
   formData.append('file', file);
   formData.append('model', model);
@@ -40,13 +35,8 @@ export const transcribeAudio = async (
   }
   extraFields.forEach(([name, value]) => formData.append(name, value));
 
-  const response = await fetch('/v1/audio/transcriptions', {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${apiKey}`
-    },
-    body: formData,
-  });
+  // Auth is added by the dev/preview proxy (vite.config.ts), so the key stays server side.
+  const response = await fetch('/v1/audio/transcriptions', { method: 'POST', body: formData });
 
   if (!response.ok) {
     const errorText = await response.text();

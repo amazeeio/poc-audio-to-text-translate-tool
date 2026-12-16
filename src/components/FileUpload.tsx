@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 
 interface FileUploadProps {
   onFileSelect: (file: File) => void;
@@ -7,7 +7,6 @@ interface FileUploadProps {
 export const FileUpload: React.FC<FileUploadProps> = ({ onFileSelect }) => {
   const [isDragging, setIsDragging] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -40,26 +39,23 @@ export const FileUpload: React.FC<FileUploadProps> = ({ onFileSelect }) => {
     }
   };
 
+  // A native <label> around the file input: keyboard, screen reader and click all work
+  // without a role="button" wrapper (which created a second tab stop).
   return (
     <div className="w-full mb-6">
-      <label htmlFor="file-upload" className="block text-sm font-medium text-gray-700 mb-2">Upload Audio File</label>
-      <div
-        className={`mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-dashed rounded-lg transition-colors duration-200 ${
-          isDragging ? 'border-primary bg-indigo-50' : 'border-gray-300 hover:border-gray-400'
+      <span className="block text-sm font-medium text-gray-700 mb-2">Upload Audio File</span>
+      <label
+        htmlFor="file-upload"
+        className={`mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-dashed rounded-lg transition-colors duration-200 cursor-pointer has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-indigo-600 ${
+          isDragging ? 'border-indigo-600 bg-indigo-50' : 'border-gray-400 hover:border-gray-500'
         }`}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        onClick={() => fileInputRef.current?.click()}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') fileInputRef.current?.click();
-        }}
       >
-        <div className="space-y-1 text-center cursor-pointer">
+        <div className="space-y-1 text-center">
           <svg
-            className="mx-auto h-12 w-12 text-gray-400"
+            className="mx-auto h-12 w-12 text-gray-500"
             stroke="currentColor"
             fill="none"
             viewBox="0 0 48 48"
@@ -72,25 +68,21 @@ export const FileUpload: React.FC<FileUploadProps> = ({ onFileSelect }) => {
               strokeLinejoin="round"
             />
           </svg>
-          <div className="flex text-sm text-gray-600 justify-center">
-            <span className="relative cursor-pointer bg-white rounded-md font-medium text-indigo-600 hover:text-indigo-500 focus-within:outline-none focus-within:ring-2 focus-within:ring-offset-2 focus-within:ring-indigo-500 group-hover:underline">
-              <span>{selectedFile ? selectedFile.name : 'Upload a file'}</span>
-              <input
-                id="file-upload"
-                name="file-upload"
-                type="file"
-                accept="audio/*"
-                className="sr-only"
-                ref={fileInputRef}
-                onChange={handleFileChange}
-              />
-            </span>
-            <span>&nbsp;</span>
-            {!selectedFile && <p className="pl-1">or drag and drop</p>}
-          </div>
-          {!selectedFile && <p className="text-xs text-gray-500">MP3, WAV, M4A up to 50MB</p>}
+          <p className="text-sm text-gray-600">
+            <span className="font-medium text-indigo-700">{selectedFile ? selectedFile.name : 'Choose an audio file'}</span>
+            {!selectedFile && <span> or drag and drop</span>}
+          </p>
+          <input
+            id="file-upload"
+            name="file-upload"
+            type="file"
+            accept="audio/*"
+            className="sr-only"
+            onChange={handleFileChange}
+          />
+          {!selectedFile && <p className="text-xs text-gray-600">MP3, WAV, M4A up to 50MB</p>}
         </div>
-      </div>
+      </label>
     </div>
   );
 };
